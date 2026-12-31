@@ -91,7 +91,7 @@ export const GUIDE_SECTIONS: readonly Section[] = [
       '**Follow workspace** in that menu shows the repo open in Orca: its project, else its to-dos; any other pick turns it off.',
       '**Priority** shows one level at a time; the bar on top is your progress by status.',
       'Click a to-do for its details: description, checklists, labels, links and agents.',
-      'Use **Attach image**, paste a screenshot or drop an image into a to-do. Only the path syncs with Markdown. The image stays on this computer.',
+      'Use **Attach image**, paste a screenshot or drop an image into a to-do. Click a thumbnail to preview or retry. Only the reference syncs with Markdown. Manage local copies in Settings → Task images.',
       'Sub-issues split a to-do one level deep; `^WEB-12` in quick add files one under WEB-12.',
       'A project can keep its to-dos in its repo, one per file or many in a list file; see To-dos as files.'
     ]

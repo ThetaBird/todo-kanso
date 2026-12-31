@@ -714,3 +714,11 @@ test('writeRefusal tells a changed or gone file from one that does not parse or 
   assert.equal(writeRefusal('---\ntitle: half\nstatus: soon\n---\n', a, rec), 'unparseable')
   assert.equal(writeRefusal(serializeTodo(todo({ id: 'other' })), a, rec), 'other')
 })
+
+test('task Markdown preserves local image paths in descriptions and notes', () => {
+  const image = '![screen](~/.todo-kanso/images/0123456789abcdef0123456789abcdef/11111111111111111111111111111111.webp)'
+  const read = parseTodoFile(serializeTodo(todo({ description: 'See ' + image, notes: image })))
+  assert.ok(typeof read !== 'string')
+  assert.equal(read.description, 'See ' + image)
+  assert.equal(read.notes, image)
+})

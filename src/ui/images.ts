@@ -1,11 +1,14 @@
 import { esc } from './html'
-import { IMAGE_CHUNK, IMAGE_MAX } from '../images'
+import { IMAGE_CHUNK, IMAGE_MAX, IMAGE_REF, imageMarkdown } from '../images'
+import { imageDimensions } from '../image-dimensions'
 
 async function encode(file: File): Promise<string> {
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 16 * 1024 * 1024) {
     throw new Error('Choose a PNG, JPEG or WebP image up to 16 MiB.')
   }
-  const bitmap = await createImageBitmap(file)
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  if (imageDimensions(bytes).type !== file.type) throw new Error('The image contents do not match its file type.')
+  const bitmap = await createImageBitmap(new Blob([bytes], { type: file.type }))
   try {
     const canvas = document.createElement('canvas')
     const context = canvas.getContext('2d')
@@ -26,7 +29,7 @@ async function encode(file: File): Promise<string> {
   }
 }
 
-export async function uploadImage(file: File): Promise<string> {
+export async function uploadImage(file: File): Promise<{ name: string; markdown: string }> {
   const data = await encode(file)
   let token: string | null = null
   for (let offset = 0; offset < data.length; offset += IMAGE_CHUNK) {
@@ -36,29 +39,45 @@ export async function uploadImage(file: File): Promise<string> {
     if (typeof reply !== 'string') throw new Error('Could not store the image.')
     token = reply
   }
-  const label = file.name.replace(/[[\]\r\n|]/g, ' ').slice(0, 80) || 'Image'
-  return `![${label}](~/.todo-kanso/images/${token})`
+  if (!token) throw new Error('No image was saved.')
+  return { name: token, markdown: imageMarkdown(file.name, token) }
 }
 
-export function loadImages(box: HTMLElement): void {
-  for (const image of box.querySelectorAll<HTMLImageElement>('img[data-image]:not([src])')) {
-    const name = image.dataset.image
-    if (!name) continue
-    delete image.dataset.image
-    const unavailable = () => {
-      const button = image.closest('button')
-      if (button) {
-        button.title = `${image.alt} is unavailable on this computer`
-        button.setAttribute('aria-label', button.title)
-        button.disabled = true
-      }
-      image.replaceWith(document.createTextNode('Missing'))
-    }
-    image.onerror = unavailable
-    void orca.plugin.request('images.read', { name }).then((data) => {
-      if (typeof data !== 'string') return unavailable()
-      image.src = 'data:image/webp;base64,' + data
-    }, unavailable)
+export async function loadImage(button: HTMLButtonElement): Promise<void> {
+  const name = button.dataset.image
+  const img = button.querySelector('img')
+  const status = button.querySelector('small')
+  if (!name || !img || !status || button.disabled) return
+  button.disabled = true
+  status.textContent = 'Loading…'
+  try {
+    const data = await orca.plugin.request('images.read', { name })
+    if (typeof data !== 'string') throw new Error('No image data returned.')
+    img.src = 'data:image/webp;base64,' + data
+    await img.decode()
+    img.hidden = false
+    status.hidden = true
+    button.dataset.action = 'preview-image'
+    button.title = img.alt
+    button.setAttribute('aria-label', 'Preview ' + img.alt)
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'Could not load image.'
+    const missing = (error as { code?: string } | null)?.code === 'image_missing' || /not found|missing|ENOENT/i.test(reason)
+    status.textContent = missing ? 'Missing' : 'Retry'
+    button.title = reason + ' Click to retry.'
+    button.setAttribute('aria-label', button.title)
+    button.dataset.action = 'retry-image'
+  } finally {
+    button.disabled = false
+  }
+}
+
+export async function loadImages(box: HTMLElement): Promise<void> {
+  const queue = box.querySelectorAll<HTMLButtonElement>('button[data-action="load-image"]')
+  for (const button of queue) button.dataset.action = 'loading-image'
+  for (const button of queue) {
+    if (!button.isConnected) return
+    await loadImage(button)
   }
 }
 
@@ -79,91 +98,55 @@ export function previewImage(target: HTMLElement): void {
   dialog.showModal()
 }
 
-export const IMAGE_REF = /!\[([^\]\r\n]*)\]\(~\/\.todo-kanso\/images\/([a-f0-9]{32}\.webp)\)/g
-
 export function imageStrip(text: string, first: number): string {
   return Array.from(text.matchAll(IMAGE_REF), ([, label, name], i) => {
     const n = first + i
     return `<div class="task-image">
-      <button type="button" data-action="preview-image" aria-label="Preview image #${n}" title="${esc(label)}"><img data-image="${name}" alt="${esc(label || 'Image')}" /><span>#${n}</span></button>
+      <button type="button" data-action="load-image" data-image="${name}" aria-label="Image #${n}"><img hidden alt="${esc(label || 'Image')} #${n}" /><small role="status"></small><span>#${n}</span></button>
       <button type="button" data-action="remove-image" data-index="${i}" aria-label="Remove image #${n}" title="Remove image">×</button>
     </div>`
   }).join('')
 }
 
-function chip(n: number, markdown?: string): HTMLElement {
-  const span = document.createElement('span')
-  span.className = 'image-chip'
-  span.contentEditable = 'false'
-  if (markdown) span.dataset.markdown = markdown
-  span.textContent = `Image #${n}`
-  return span
-}
-
-export function imageEditor(text: string, first: number): HTMLElement {
-  const area = document.createElement('div')
-  area.contentEditable = 'plaintext-only'
-  area.setAttribute('role', 'textbox')
-  area.setAttribute('aria-multiline', 'true')
-  let start = 0
-  for (const match of text.matchAll(IMAGE_REF)) {
-    area.append(text.slice(start, match.index), chip(first++, match[0]))
-    start = match.index + match[0].length
-  }
-  // Chromium keeps a final newline as a caret placeholder in plaintext-only editors.
-  area.append(text.slice(start) + (text.endsWith('\n') ? '\n' : ''))
-  return area
-}
-
-export function editorText(area: HTMLElement): string {
-  if (area instanceof HTMLTextAreaElement) return area.value
-  return [...area.childNodes].map(nodeText).join('').replace(/\n$/, '')
-}
-
-function nodeText(node: Node): string {
-  if (node instanceof HTMLElement && node.dataset.markdown) return node.dataset.markdown
-  return node.textContent ?? ''
-}
-
-export function editorSelection(area: HTMLElement): [number, number] {
-  if (area instanceof HTMLTextAreaElement) return [area.selectionStart, area.selectionEnd]
-  const selection = getSelection()
-  if (!selection?.rangeCount || !area.contains(selection.anchorNode)) {
-    const end = editorText(area).length
-    return [end, end]
-  }
-  const range = selection.getRangeAt(0)
-  function offset(node: Node, position: number): number {
-    const before = document.createRange()
-    before.setStart(area, 0)
-    before.setEnd(node, position)
-    return [...before.cloneContents().childNodes].map(nodeText).join('').length
-  }
-  return [offset(range.startContainer, range.startOffset), offset(range.endContainer, range.endOffset)]
-}
-
-export function setCaret(area: HTMLElement, at: number): void {
-  area.focus()
-  if (area instanceof HTMLTextAreaElement) return area.setSelectionRange(at, at)
-  for (const node of area.childNodes) {
-    const length = nodeText(node).length
-    if (node instanceof Text && at <= length) {
-      getSelection()?.collapse(node, at)
-      return
+export async function showImageStorage(): Promise<void> {
+  const dialog = document.createElement('dialog')
+  dialog.className = 'image-preview image-storage'
+  dialog.setAttribute('aria-label', 'Task image storage')
+  dialog.innerHTML = `<strong>Task images</strong><p role="status"></p>
+    <p>Cleanup permanently deletes copies older than 24 hours that no current task in this profile references.
+    Disconnected folders and exported Markdown may still use them. Back up those images first.</p>
+    <button type="button" class="text-btn danger" disabled>Remove unused images</button>
+    <button type="button">Close</button>`
+  const [remove, close] = dialog.querySelectorAll('button')
+  const status = dialog.querySelector('p')!
+  const size = (bytes: number) => bytes < 1024 ? bytes + ' B' : bytes < 1048576 ? Math.ceil(bytes / 1024) + ' KiB' : (bytes / 1048576).toFixed(1) + ' MiB'
+  async function refresh(clean: boolean): Promise<void> {
+    remove.disabled = true
+    status.textContent = clean ? 'Removing unused images…' : 'Checking storage…'
+    try {
+      const result = await orca.plugin.request(clean ? 'images.cleanup' : 'images.usage') as {
+        bytes: number; limit: number; unusedCount: number; unusedBytes: number
+      }
+      status.textContent = `${size(result.bytes)} of ${size(result.limit)} used. Eligible for removal: ${result.unusedCount} (${size(result.unusedBytes)}).`
+      remove.disabled = result.unusedCount === 0
+    } catch (error) {
+      status.textContent = error instanceof Error ? error.message : 'Could not check image storage.'
     }
-    at -= length
   }
-}
-
-export function showImageChips(body: HTMLElement): void {
-  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT)
-  const nodes: Text[] = []
-  while (walker.nextNode()) {
-    const node = walker.currentNode as Text
-    if (node.data.includes('\uFFFC')) nodes.push(node)
+  remove.onclick = () => {
+    if (remove.dataset.confirm) {
+      delete remove.dataset.confirm
+      remove.textContent = 'Remove unused images'
+      void refresh(true)
+    } else {
+      remove.dataset.confirm = 'yes'
+      remove.textContent = 'Permanently delete unused images'
+    }
   }
-  for (const node of nodes) {
-    const parts = node.data.split(/\uFFFC(\d+)\uFFFC/g)
-    node.replaceWith(...parts.map((part, i) => i % 2 ? chip(Number(part)) : part))
-  }
+  close.onclick = () => dialog.close()
+  dialog.onkeydown = event => event.stopPropagation()
+  dialog.onclose = () => dialog.remove()
+  document.body.append(dialog)
+  dialog.showModal()
+  await refresh(false)
 }

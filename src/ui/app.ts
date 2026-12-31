@@ -1,5 +1,7 @@
 // Controller for the panel and the board tab: renders view.ts and sends changes to the worker.
-import { editorSelection, editorText, IMAGE_REF, imageEditor, imageStrip, loadImages, previewImage, setCaret, showImageChips, uploadImage } from './images'
+import { IMAGE_REF, insertionRange, removeImage } from '../images'
+import { MarkdownEditor } from './image-editor'
+import { imageStrip, loadImage, loadImages, previewImage, showImageStorage, uploadImage } from './images'
 import {
   TEXT_MAX,
   childrenOf,
@@ -64,7 +66,7 @@ import { coalesceReload, readChunked } from '../store'
 import { CATALOG_URL, parseUpdateCheck, RELEASES_URL, type UpdateCheck } from '../version'
 import { copyText } from './clipboard'
 import { AGENT_BRIEF, guideHtml } from './guide'
-import { continueList, lineEndOffset } from './markdown'
+import { lineEndOffset } from './markdown'
 import {
   agentItems,
   agentName,
@@ -320,8 +322,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   let confirmingClear = false
   let confirmingDeleteAll = false
   let paletteTag: string | null = null
-  let editing: TextField | null = null
-  let caretLine: number | null = null
+  let editor: MarkdownEditor | null = null
   let saveTimer: ReturnType<typeof setTimeout> | undefined
   /** In-flight writes; storage echoes wait for them. */
   let pending = 0
@@ -675,7 +676,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         if (picker.files) void attachImages([...picker.files], 'description')
         picker.value = ''
       }
-      editing = null
+      editor = null
     }
     const title = element<HTMLTextAreaElement>('#d-title', detailsView)
     paint(element('#d-ref', detailsView), refChipHtml(todo.ref, copied?.what === 'ref' ? copied.result : null))
@@ -752,45 +753,13 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     const box = element(`#d-${field}`, detailsView)
     const body = element('.field-body', box)
     const first = firstImage(todo, field)
-    const active = editing === field ? body.querySelector<HTMLElement>('.md-editor') : null
-    const text = active ? editorText(active) : todo[field]
+    const active = editor?.field === field ? editor : null
+    const text = active?.text ?? todo[field]
     const strip = element('.image-strip', box)
     paint(strip, imageStrip(text, first))
-    loadImages(strip)
-    if (active) {
-      active.querySelectorAll('.image-chip').forEach((chip, i) => {
-        const label = `Image #${first + i}`
-        if (chip.textContent !== label) chip.textContent = label
-      })
-      return
-    }
-    if (editing !== field) {
-      let next = first
-      const visible = text.replace(IMAGE_REF, () => `\uFFFC${next++}\uFFFC`)
-      const html = markdownViewHtml(field, visible, todo.parentId === null)
-      if (drawn.get(body) !== html) {
-        paint(body, html)
-        if (next > first) showImageChips(body)
-      }
-      return
-    }
-    const at = caretLine === null ? text.length : lineEndOffset(text, caretLine)
-    openEditor(body, field, text, first, at)
-  }
-
-  function openEditor(body: HTMLElement, field: TextField, text: string, first: number, at: number): void {
-    drawn.delete(body)
-    const area = text.match(IMAGE_REF) ? imageEditor(text, first) : document.createElement('textarea')
-    area.className = 'md-editor'
-    area.setAttribute('aria-label', field === 'description' ? 'Description' : 'Notes')
-    if (area instanceof HTMLTextAreaElement) {
-      area.value = text
-      area.placeholder = field === 'description' ? 'Write a description… Markdown and - [ ] checklists work.' : 'Notes…'
-      area.style.height = `${body.getBoundingClientRect().height}px`
-    }
-    body.replaceChildren(area)
-    if (area instanceof HTMLTextAreaElement) autosize(area)
-    setCaret(area, at)
+    void loadImages(strip)
+    if (active) active.number(first)
+    else paint(body, markdownViewHtml(field, text, todo.parentId === null, first))
   }
 
   /** Fits a textarea to its text. */
@@ -1497,7 +1466,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   }
 
   /** Optimistic: shows the change, then sends it. */
-  function update(id: string, patch: Record<string, string | null | string[]>): void {
+  function update(id: string, patch: Record<string, string | null | string[]>) {
     const parsed = parsePatch(patch)
     if (typeof parsed === 'string') {
       showError(parsed)
@@ -1508,7 +1477,9 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       todos = next.todos
       render()
     }
-    run(orca.plugin.request('todos.update', { id, ...patch }))
+    const request = orca.plugin.request('todos.update', { id, ...patch })
+    run(request)
+    return request
   }
 
   const BEAT_MS = 600
@@ -1643,14 +1614,14 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     const to = viewKey(current(next))
     const id = currentId(next)
     if (to !== from) {
-      if (editing) saveEditor()
+      if (editor) saveEditor()
       selectedId = id
       menu = null
       running = null
       sendNote = null
       copied = null
       paletteTag = null
-      editing = null
+      editor = null
       confirmingClear = false
       confirmingDeleteAll = false
       repoMenu = false
@@ -1740,19 +1711,13 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
 
   function saveEditor(): void {
     clearTimeout(saveTimer)
-    const field = editing
     const todo = selected()
-    if (!field || !todo) return
-    const area = element(`#d-${field}`, detailsView).querySelector<HTMLElement>('.md-editor')
-    if (!area) return
-    const text = editorText(area)
-    if (text !== todo[field]) update(todo.id, { [field]: text })
+    if (todo && editor && editor.text !== todo[editor.field]) update(todo.id, { [editor.field]: editor.text })
   }
 
   function closeEditor(): void {
     saveEditor()
-    editing = null
-    caretLine = null
+    editor = null
     render()
   }
 
@@ -1949,6 +1914,12 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       case 'attach-image':
         element<HTMLInputElement>('#d-image', detailsView).click()
         break
+      case 'image-storage':
+        void showImageStorage().catch((error: Error) => showError(error.message))
+        break
+      case 'retry-image':
+        if (target instanceof HTMLButtonElement) void loadImage(target)
+        break
       case 'preview-image':
         previewImage(target)
         break
@@ -1957,25 +1928,22 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         const field = box?.dataset.field
         if (!current || !box || !isTextField(field)) break
         const index = Number(target.dataset.index)
-        const editor = box.querySelector<HTMLElement>('.md-editor')
-        if (editor) {
-          editor.querySelectorAll('.image-chip')[index]?.remove()
+        if (editor?.field === field) {
+          editor.remove(index)
           saveEditor()
-        } else {
-          let i = 0
-          update(current.id, { [field]: current[field].replace(IMAGE_REF, (ref) => i++ === index ? '' : ref) })
-        }
+        } else update(current.id, { [field]: removeImage(current[field], index) })
         break
       }
       case 'edit-field': {
         const field = target.dataset.field
-        // Selecting text is not a click to edit.
-        if (!current || !isTextField(field) || editing === field || window.getSelection()?.toString()) break
-        if (editing) closeEditor()
+        if (!current || !isTextField(field) || editor?.field === field || window.getSelection()?.toString()) break
+        if (editor) closeEditor()
         const line = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-line]')?.dataset.line : undefined
-        editing = field
-        caretLine = line === undefined ? null : Number(line)
-        render()
+        const body = element(`#d-${field} .field-body`, detailsView)
+        editor = new MarkdownEditor(field, current[field], firstImage(current, field), showError)
+        drawn.delete(body)
+        body.replaceChildren(editor.area)
+        editor.select(line === undefined ? editor.text.length : lineEndOffset(editor.text, Number(line)))
         break
       }
       case 'check-item': {
@@ -2282,33 +2250,40 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     }
     button.disabled = true
     button.textContent = 'Attaching…'
+    const active = () => selectedId === todo.id && editor?.field === field ? editor : null
+    const original = active()?.selection()
+    const uploads: { name: string; markdown: string }[] = []
+    let replaced = ''
     try {
-      const activeEditor = () => selectedId === todo.id && editing === field ? detailsView.querySelector<HTMLElement>('.md-editor') : null
-      for (const file of files) {
-        const original = activeEditor()
-        const selection = original && editorSelection(original)
-        const before = original && editorText(original)
-        const image = await uploadImage(file)
-        const latest = findTodo(todo.id)
-        if (!latest) return
-        const area = activeEditor()
-        const text = area ? editorText(area) : latest[field]
-        const cursor = area ? editorSelection(area)[0] : text.length
-        // Preserve text typed while the image was uploading.
-        const [start, end] = area === original && selection && before === text ? selection : [cursor, cursor]
-        const insert = !area && text && !text.endsWith('\n') ? '\n' + image : image
-        const next = text.slice(0, start) + insert + text.slice(end)
-        if (next.length > TEXT_MAX) throw new Error('Make room in the text before attaching an image.')
-        if (area) {
-          const body = area.parentElement!
-          editing = null
-          openEditor(body, field, next, firstImage(latest, field), start + insert.length)
-          editing = field
-        }
-        update(todo.id, { [field]: next })
-      }
+      for (const file of files) uploads.push(await uploadImage(file))
+      const latest = findTodo(todo.id)
+      if (!latest) throw new Error('The task was removed while attaching images.')
+      const draft = active()
+      const text = draft?.text ?? latest[field]
+      const [start, end] = original ? insertionRange(original, text) : [text.length, text.length]
+      const prefix = !original && text && !text.endsWith('\n') ? '\n' : ''
+      const insert = prefix + uploads.map(image => image.markdown).join('\n')
+      const next = text.slice(0, start) + insert + text.slice(end)
+      if (next.length > TEXT_MAX) throw new Error('Make room in the text before attaching an image.')
+      replaced = text.slice(start, end)
+      draft?.replace(start, end, insert)
+      await update(todo.id, { [field]: next })
     } catch (error) {
-      showError(error instanceof Error ? error.message : 'Could not attach the image.')
+      const message = error instanceof Error ? error.message : 'Could not attach the image.'
+      let warning = ''
+      const discarded: string[] = []
+      // A failed reply may follow a committed task update. Only undo confirmed discards.
+      for (const { name, markdown } of uploads) {
+        try {
+          if (await orca.plugin.request('images.discard', { name }) === true) {
+            discarded.push(markdown)
+          }
+        } catch {
+          warning = ' Could not verify image cleanup. Review Task images in Settings.'
+        }
+      }
+      if (discarded.length) active()?.forget(discarded, replaced)
+      showError(message + warning)
     } finally {
       button.disabled = false
       button.textContent = '+ Attach image'
@@ -2453,28 +2428,6 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         event.preventDefault()
         event.stopPropagation()
         closeEditor()
-      } else if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
-        const [start, end] = editorSelection(field)
-        const before = editorText(field).slice(0, start)
-        const line = before.slice(before.lastIndexOf('\n') + 1)
-        const next = continueList(line)
-        if (next === null) return
-        event.preventDefault()
-        if (!(field instanceof HTMLTextAreaElement)) {
-          if (next === '') {
-            setCaret(field, start - line.length)
-            for (let i = 0; i < line.length; i++) getSelection()?.modify('extend', 'forward', 'character')
-            document.execCommand('delete')
-          } else {
-            // A newline inside insertText creates a nested div instead of a text newline.
-            document.execCommand('insertLineBreak')
-            document.execCommand('insertText', false, next)
-          }
-          return
-        }
-        if (next === '') field.setRangeText('', start - line.length, start, 'end')
-        else field.setRangeText(`\n${next}`, start, end, 'end')
-        field.dispatchEvent(new Event('input', { bubbles: true }))
       }
       return
     }
@@ -2496,9 +2449,9 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   detailsView.addEventListener('paste', (event) => {
     const field = event.target
     const todo = selected()
-    if (todo && event.clipboardData?.files.length) {
+    if (todo && event.clipboardData?.files.length && !(field instanceof HTMLInputElement) && !(field instanceof HTMLTextAreaElement)) {
       event.preventDefault()
-      void attachImages([...event.clipboardData.files], editing ?? 'description')
+      void attachImages([...event.clipboardData.files], editor?.field ?? 'description')
       return
     }
     const text = event.clipboardData?.getData('text/plain') ?? ''
@@ -2537,7 +2490,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     if (field instanceof HTMLTextAreaElement) autosize(field)
     if (field instanceof HTMLElement && field.classList.contains('md-editor')) {
       const todo = selected()
-      if (todo && editing && field.isContentEditable) renderField(todo, editing)
+      if (todo && editor) renderField(todo, editor.field)
       clearTimeout(saveTimer)
       saveTimer = setTimeout(saveEditor, 600)
     }
@@ -2579,7 +2532,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       saveTitle(field)
       return
     }
-    if (!editing || !field.classList.contains('md-editor')) return
+    if (!editor || !field.classList.contains('md-editor')) return
     // Leaving the app keeps the editor open.
     if (document.hasFocus()) closeEditor()
     else saveEditor()

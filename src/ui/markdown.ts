@@ -1,4 +1,5 @@
 // A small, safe markdown renderer: text is escaped first; links allow only http(s) and mailto.
+import { IMAGE_REF } from '../images'
 import { CHECK_LINE, type TextField } from '../model'
 import { esc, unesc } from './html'
 import { describeLink } from './links'
@@ -50,7 +51,18 @@ const cells = (line: string): string[] =>
     .map((c) => c.trim().replace(/\\\|/g, '|'))
 
 /** Each block carries `data-line`, the source line a click puts the caret on. Notes (`field` 'note') get a copy button per code block. */
-export function renderMarkdown(markdown: string, field: TextField | 'note'): string {
+export function renderMarkdown(markdown: string, field: TextField | 'note', firstImage = 1): string {
+  let number = firstImage
+  function renderText(text: string, format = inline): string {
+    if (field === 'note') return format(text)
+    let html = ''
+    let start = 0
+    for (const match of text.matchAll(IMAGE_REF)) {
+      html += format(text.slice(start, match.index)) + `<span class="image-chip">Image #${number++}</span>`
+      start = match.index + match[0].length
+    }
+    return html + format(text.slice(start))
+  }
   const out: string[] = []
   const lines = markdown.split('\n')
   let list: 'ul' | 'ol' | null = null
@@ -94,10 +106,10 @@ export function renderMarkdown(markdown: string, field: TextField | 'note'): str
   }
   const row = (line: string, i: number, tag: 'th' | 'td', aligns: string[]): string =>
     `<tr data-line="${i}">${cells(line)
-      .map((c, k) => `<${tag}${aligns[k] ? ` class="${aligns[k]}"` : ''}>${inline(c)}</${tag}>`)
+      .map((c, k) => `<${tag}${aligns[k] ? ` class="${aligns[k]}"` : ''}>${renderText(c)}</${tag}>`)
       .join('')}</tr>`
   const fenced = (block: { lang: string; lines: string[]; nested: boolean }, end: number): string => {
-    const pre = `<pre data-line="${end}"><code>${esc(block.lines.join('\n'))}</code></pre>`
+    const pre = `<pre data-line="${end}"><code>${renderText(block.lines.join('\n'), esc)}</code></pre>`
     const lang = block.lang ? `<span class="md-lang">${esc(block.lang)}</span>` : ''
     const html =
       field === 'note'
@@ -150,27 +162,27 @@ export function renderMarkdown(markdown: string, field: TextField | 'note'): str
       openList('ul')
       const done = task[2] !== ' '
       out.push(
-        `<li class="md-task d${depth(task[1])}${done ? ' is-done' : ''}" data-line="${i}"><button class="check sm" type="button" role="checkbox" aria-checked="${done}" aria-label="${esc(task[3] || 'Checklist item')}" data-action="check-item" data-field="${field}" data-index="${checkIndex}">${CHECK_ICON}</button><span>${inline(task[3])}</span></li>`
+        `<li class="md-task d${depth(task[1])}${done ? ' is-done' : ''}" data-line="${i}"><button class="check sm" type="button" role="checkbox" aria-checked="${done}" aria-label="${esc(task[3] || 'Checklist item')}" data-action="check-item" data-field="${field}" data-index="${checkIndex}">${CHECK_ICON}</button><span>${renderText(task[3])}</span></li>`
       )
       return
     }
     const bullet = /^(\s*)[-*+]\s+(.*)$/.exec(line)
     if (bullet) {
       openList('ul')
-      out.push(`<li class="d${depth(bullet[1])}" data-line="${i}">${inline(bullet[2])}</li>`)
+      out.push(`<li class="d${depth(bullet[1])}" data-line="${i}">${renderText(bullet[2])}</li>`)
       return
     }
     const ordered = /^(\s*)(\d+)[.)]\s+(.*)$/.exec(line)
     if (ordered) {
       openList('ol', Number(ordered[2]))
-      out.push(`<li class="d${depth(ordered[1])}" data-line="${i}">${inline(ordered[3])}</li>`)
+      out.push(`<li class="d${depth(ordered[1])}" data-line="${i}">${renderText(ordered[3])}</li>`)
       return
     }
     closeList()
     const quoted = /^\s*>\s?(.*)$/.exec(line)
     if (quoted) {
       closeParagraph()
-      quote.push(inline(quoted[1]))
+      quote.push(renderText(quoted[1]))
       quoteEnd = i
       return
     }
@@ -178,7 +190,7 @@ export function renderMarkdown(markdown: string, field: TextField | 'note'): str
     const heading = /^(#{1,6})\s+(.*)$/.exec(line)
     if (heading) {
       closeParagraph()
-      out.push(`<p class="md-h md-h${Math.min(3, heading[1].length)}" data-line="${i}">${inline(heading[2].replace(/\s+#+\s*$/, ''))}</p>`)
+      out.push(`<p class="md-h md-h${Math.min(3, heading[1].length)}" data-line="${i}">${renderText(heading[2].replace(/\s+#+\s*$/, ''))}</p>`)
       return
     }
     if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
@@ -190,7 +202,7 @@ export function renderMarkdown(markdown: string, field: TextField | 'note'): str
       closeParagraph()
       return
     }
-    paragraph.push(inline(line))
+    paragraph.push(renderText(line))
     paragraphEnd = i
   })
   if (fence) out.push(fenced(fence, lines.length - 1))

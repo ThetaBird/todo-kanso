@@ -12,11 +12,15 @@ Fix login #auth !high +web acme/web#42
 
 ## Task images
 
-Open a to-do and choose **Attach image**, paste a screenshot, or drop files into its details. Paste into the notes editor or drop onto the notes field to attach there. Thumbnails stay above the text while you edit. Paste at the cursor to insert an **Image #1** chip. The chip stays in place after saving. Click the thumbnail to enlarge the image. Removing an image renumbers the remaining references.
+Open a to-do and choose **Attach image**, paste a screenshot at the cursor or drop files onto the details. Paste or drop into task notes to attach there. Each **Image #1** chip matches a numbered thumbnail. Click the thumbnail to enlarge it, or click **Retry** or **Missing** to try loading it again.
 
-Kanso accepts PNG, JPEG and WebP files up to 16 MiB each. It saves a WebP copy up to 2560 pixels on its longest side and 512 KiB in `~/.todo-kanso/images/`. The original stays untouched. The × button removes the Markdown reference. The copy stays on disk because other tasks or files can still reference it.
+Copying or cutting a chip puts its Markdown reference on the clipboard. Undo and redo work while you edit. The × button removes the reference and renumbers the remaining images. Other tasks can still use the same copy.
 
-Connected Markdown files and agent prompts include the local path. The image bytes stay on this computer. A remote agent or teammate needs a separate copy to view the image.
+Choose a still PNG, JPEG or WebP up to 16 MiB and 32 megapixels. Kanso keeps the original untouched and saves a compressed, lossy WebP copy up to 2560 pixels on its longest side and 512 KiB. Each profile can store 256 MiB under `~/.todo-kanso/images/<profile>/` on the Orca host.
+
+Connected Markdown and agent prompts include the image label and local path. To share the image with a teammate or remote agent, send the file separately.
+
+**Settings → Task images** shows usage. Confirm **Remove unused images** to permanently delete copies at least 24 hours old with no reference in this profile’s saved task descriptions or notes. Back up images used by disconnected folders, exported Markdown or other documents first. Older files directly under `~/.todo-kanso/images/` are outside this count and cleanup. Resetting plugin storage or uninstalling Kanso can leave files on disk and lose the link to the profile directory.
 
 ## CLI
 

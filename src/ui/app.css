@@ -1480,10 +1480,6 @@ html.dark[data-appearance='auto'] [data-color] {
   caret-color: var(--accent);
 }
 
-.md-editor::placeholder {
-  color: var(--text-3);
-}
-
 @media (prefers-reduced-motion: no-preference) {
   .drawer:not([hidden]) {
     animation: drawer-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -1496,10 +1492,6 @@ html.dark[data-appearance='auto'] [data-color] {
   .mode-panel .details:not([hidden]),
   .mode-panel #list-view:not([hidden]) {
     animation: rise-in 160ms ease-out;
-  }
-
-  .md-editor {
-    transition: height 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
   .check svg {
@@ -4628,3 +4620,9 @@ html.dark[data-appearance='auto'] .segmented::before {
 .image-preview { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; }
 .image-preview button { display: block; margin-left: auto; }
 .image-preview img { display: block; max-width: 85vw; max-height: 80vh; cursor: zoom-out; }
+.md-editor[contenteditable]:empty::before { content: attr(data-placeholder); color: var(--text-3); }
+.task-image [data-action="retry-image"] { cursor: pointer; color: var(--text-2); }
+.task-image [hidden] { display: none; }
+.image-storage { max-width: min(360px, 90vw); padding: 14px; color: var(--text); }
+.image-storage button { margin-top: 8px; }
+.image-storage button:disabled { opacity: 0.5; cursor: default; }

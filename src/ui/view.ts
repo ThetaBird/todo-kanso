@@ -655,12 +655,12 @@ export function detailsPriorityHtml(todo: Todo): string {
 }
 
 /** `promote`: each checklist item gets a button that turns it into a sub-issue. */
-export function markdownViewHtml(field: TextField, markdown: string, promote = false): string {
+export function markdownViewHtml(field: TextField, markdown: string, promote = false, firstImage = 1): string {
   const prompt = field === 'description' ? 'Add a description…' : 'Add notes…'
   if (!markdown.trim()) {
     return `<button class="md-empty" type="button" data-action="edit-field" data-field="${field}">${prompt}</button>`
   }
-  const html = renderMarkdown(markdown, field)
+  const html = renderMarkdown(markdown, field, firstImage)
   const body = promote
     ? html.replace(
         /(<li class="md-task[^>]*>[\s\S]*?data-index="(\d+)"[\s\S]*?)<\/li>/g,
@@ -841,6 +841,10 @@ export function settingsHtml(s: SettingsView, nav: string): string {
     <span class="setting-text"><span class="setting-name" id="s-folder-name">Default folder</span><span class="setting-hint">Repos with this folder are offered to connect.</span></span>
     <input id="s-folder" class="setting-input" value="${esc(s.folder ?? '')}" placeholder="agent/todos" maxlength="200" autocomplete="off" spellcheck="false" aria-labelledby="s-folder-name" />
   </div>
+  <button class="setting setting-link" type="button" data-action="image-storage">
+    <span class="setting-text"><span class="setting-name">Task images</span><span class="setting-hint">Review storage and remove unused images.</span></span>
+    <span class="setting-value">${NEXT_ICON}</span>
+  </button>
   <button class="setting setting-link" type="button" data-action="open-projects">
     <span class="setting-text"><span class="setting-name">Projects</span><span class="setting-hint">Names, colours, repos and folders.</span></span>
     <span class="setting-value">${s.projects}${NEXT_ICON}</span>

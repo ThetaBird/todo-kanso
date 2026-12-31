@@ -14,6 +14,12 @@ Todo Kanso is a `trusted-worker` plugin: its worker runs as a Node.js process on
 
 **Get update** and **Release notes** open fixed pages (`https://orca.dev/plugins/0xskars/todo-kanso`, `https://github.com/0xskars/todo-kanso/releases/latest`) in your browser through Orca, which may ask you first. Todo Kanso never downloads or installs an update itself.
 
+**Task images** use the existing worker permissions and make no network requests. The worker stores a random profile ID in plugin storage and writes WebP copies under `~/.todo-kanso/images/<profile>/` on the Orca host. It requests owner-only permissions for new directories and files where supported. Profiles separate new attachments within Kanso. Other processes running as the same user can access the files. Older flat image files remain readable across profiles by their exact generated names.
+
+Only generated image paths are eligible for preview. The worker checks names, file types, sizes and dimensions. The editor limits inputs to 16 MiB and 32 megapixels. Stored copies are limited to 512 KiB each and 256 MiB per profile. The image label can contain the original filename. Connected Markdown and agent prompts include the label and path, which an agent with filesystem access may read.
+
+Failed attachments can be discarded after checking saved task references. Removing a chip leaves the copy on disk. Manual cleanup checks saved tasks in the current profile and skips files newer than 24 hours and legacy flat files. It cannot see external references. See [storage and sharing](docs/guide.md#task-images) before deleting files.
+
 It asks Orca for:
 
 | Capability | Why |
