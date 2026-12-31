@@ -207,3 +207,26 @@ Requests: `version.get` answers `{ version }`; `version.check` answers `{ state,
 ## Moving from the Storage setting
 
 The **Storage** setting is gone; each project now has its own folder. If Storage was `files`, every project that wrote to `<repo>/.kanso/todos` is connected to `.kanso/todos` on update, with no file rewritten. If it was `orca`, nothing changes.
+
+## Orca bot assignment (prototype)
+
+In a task's Agent section, click **Refresh bots**, choose a named Orca bot, then click
+**Send to bot**. Selecting an assignee saves it without starting work. The list includes
+available local bots and paired-server bots. Paused bots are omitted. Bots on paired
+client computers are not included in this prototype.
+
+The trusted worker runs the Orca CLI supplied by Orca. Handoff uses the bot's stable ID,
+includes the task description, notes, links and family context, and sends work to its
+Home Chat. The worker uses argument arrays and stdin so task text is never evaluated
+by a shell. Remote bots need access to any repository or file paths the task mentions.
+
+Assignment and the delivery receipt stay in Kanso's local task storage, like linked
+agent sessions. They are not exported to connected Markdown files. A receipt confirms
+that Orca accepted the message. Task status remains manual and replies appear in Orca.
+
+A task can be handed off once per assignment. After a CLI failure, timeout or worker
+restart during delivery, inspect the bot's chat before clearing and choosing the
+assignee again. The plugin never automatically retries an uncertain send.
+
+Worker requests are `bots.list`, `todos.assignBot` with `id` and `bot` (the JSON string
+`[server-or-empty-string, bot-id]`, or null to clear), and `todos.sendBot` with `id` and the selected `bot` key.

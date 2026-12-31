@@ -1,3 +1,4 @@
+import { parseBot, type Bot } from '../bot-model'
 // Controller for the panel and the board tab: renders view.ts and sends changes to the worker.
 import {
   childrenOf,
@@ -332,6 +333,8 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   let followed: { key: string | null; row: { project: string | null } | null } | null = null
   /** The picked Start workspace; the focused one until then. */
   let startIn: string | null = null
+  let bots: Bot[] | null = null
+  let botBusy = false
   let startingId: string | null = null
   /** Drops answers meant for an earlier details opening. */
   let agentLoads = 0
@@ -709,6 +712,8 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       detailsAgentHtml(
         todo,
         {
+          bots,
+          botBusy,
           workspaces: workspaceList?.workspaces ?? null,
           workspaceId: startWorkspace(),
           agent: ui.agent,
@@ -2036,6 +2041,20 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         run(orca.plugin.request('todos.unlinkSession', { id: todo.id, key }))
         break
       }
+      case 'bots-refresh':
+        if (botBusy) break
+        botBusy = true
+        render()
+        run(orca.plugin.request('bots.list').then((result) => {
+          bots = Array.isArray(result) ? result.flatMap((v) => { const b = parseBot(v); return b ? [b] : [] }) : []
+        }).finally(() => { botBusy = false; render() }))
+        break
+      case 'bot-send':
+        if (!todo || botBusy) break
+        botBusy = true
+        render()
+        run(orca.plugin.request('todos.sendBot', { id: todo.id, bot: target.dataset.bot ?? '' }).finally(() => { botBusy = false; render() }))
+        break
       case 'session-start': {
         const workspaceId = startWorkspace()
         if (!todo || !workspaceId || startingId) break
@@ -2218,6 +2237,12 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   })
 
   detailsView.addEventListener('change', (event) => {
+    if (event.target instanceof HTMLSelectElement && event.target.id === 'd-bot' && selectedId && !botBusy) {
+      botBusy = true
+      const request = orca.plugin.request('todos.assignBot', { id: selectedId, bot: event.target.value || null })
+      render()
+      run(request.finally(() => { botBusy = false; render() }))
+    }
     if (event.target instanceof HTMLInputElement && event.target.id === 'd-project') saveProject(event.target)
     if (event.target instanceof HTMLInputElement && event.target.id === 's-folder') saveDefaultFolder(event.target)
     if (event.target instanceof HTMLInputElement && event.target.classList.contains('proj-prefix-input')) savePrefix(event.target)

@@ -23,3 +23,18 @@ declare module 'node:os' {
 declare module 'node:path' {
   export function normalize(path: string): string
 }
+
+declare module 'node:process' {
+  export const env: Record<string, string | undefined>
+  export const platform: string
+  export const execPath: string
+}
+
+declare module 'node:child_process' {
+  export function execFile(
+    command: string,
+    args: string[],
+    options: { encoding: 'utf8'; timeout: number; maxBuffer: number; windowsHide: boolean },
+    callback: (error: Error | null, stdout: string, stderr: string) => void
+  ): { stdin: { on(event: 'error', handler: (error: Error) => void): void; end(body: string): void } | null }
+}

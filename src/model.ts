@@ -1,4 +1,5 @@
 // Pure to-do rules, shared by the worker and the UI.
+import { parseBot, type BotAssignment } from './bot-model'
 
 export type Priority = 'high' | 'med' | 'low'
 export type Status = 'backlog' | 'ready' | 'doing' | 'review' | 'done'
@@ -17,6 +18,7 @@ export type Todo = {
   links: string[]
   /** Agent sessions working on it, newest first. */
   sessions: Session[]
+  bot?: BotAssignment | null
   /** Matched case-insensitively. */
   project: string | null
   /** The to-do this one is a sub-issue of; one level deep. */
@@ -761,6 +763,7 @@ export function parseTodos(value: unknown): Todo[] {
             })
           : [],
         sessions: parseSessions(r.sessions),
+        ...(r.bot !== undefined ? { bot: parseBot(r.bot) } : {}),
         project: typeof r.project === 'string' && r.project.trim() ? r.project.trim().slice(0, PROJECT_MAX) : null,
         parentId: typeof r.parentId === 'string' && r.parentId ? r.parentId : null,
         order: typeof r.order === 'number' && Number.isFinite(r.order) ? r.order : index,

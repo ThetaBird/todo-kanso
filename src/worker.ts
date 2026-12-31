@@ -1,4 +1,6 @@
 // The list's only writer: panels, the board and AI agents all go through these requests.
+import { botKey, type Bot } from './bot-model'
+import { listBots, sendBot } from './bots'
 import type { HostParams, HostResult } from 'orca/host'
 import type { HostCallError, OrcaWorkerApi, PanelRequestContext } from 'orca/worker'
 import {
@@ -847,6 +849,40 @@ export default function activate(orca: OrcaWorkerApi): void {
       running: s.running
     }))
   })
+
+  handle('bots.list', () => listBots())
+
+  handle('todos.assignBot', (input) => serial(async () => {
+    const id = idOf(input)
+    const key = fields(input).bot
+    const bot = key === null ? null : (await listBots()).find((b) => botKey(b) === key)
+    if (bot === undefined) throw invalid('Choose an available bot from bots.list.')
+    const todos = await load()
+    if (!todos.some((t) => t.id === id)) throw invalid('Task no longer exists.')
+    await save(todos.map((t) => t.id === id ? { ...t, bot, updatedAt: Date.now() } : t))
+    return { ok: true }
+  }))
+
+  handle('todos.sendBot', (input) => serial(async () => {
+    const id = idOf(input)
+    const todos = await load()
+    const todo = todos.find((t) => t.id === id)
+    if (!todo?.bot) throw invalid('Choose a bot first.')
+    if (todo.bot.delivery) throw invalid('This task already has a handoff. Check the bot before clearing and assigning it again.')
+    const key = botKey(todo.bot)
+    if (fields(input).bot !== key) throw invalid('The assignee changed. Check the bot before sending.')
+    const bot: Bot | undefined = (await listBots()).find((b) => botKey(b) === key)
+    if (!bot) throw invalid('The assigned bot is unavailable. Refresh the bot list.')
+    await save(todos.map((t) => t.id === id ? { ...t, bot: { ...bot, delivery: 'sending' } } : t))
+    try {
+      const messageId = await sendBot(bot, (todo.ref + ': ' + todo.title).slice(0, 300), handoffText(todo, await fileOf(todo), todos))
+      await save((await load()).map((t) => t.id === id ? { ...t, bot: { ...bot, delivery: 'sent', messageId } } : t))
+      return { messageId }
+    } catch (error) {
+      await save((await load()).map((t) => t.id === id ? { ...t, bot: { ...bot, delivery: 'unknown' } } : t))
+      throw new Error((error instanceof Error ? error.message : 'Handoff failed.') + ' Delivery may have occurred. Check the bot before clearing the assignment. No automatic retry was made.')
+    }
+  }))
 
   handle('todos.start', async (input) => {
     const id = idOf(input)
