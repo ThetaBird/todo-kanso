@@ -618,6 +618,8 @@ export function detailsHtml(todo: Todo, mode: 'panel' | 'board'): string {
 <textarea id="d-title" class="d-title" aria-label="Title" maxlength="300" rows="1" spellcheck="false">${esc(todo.title)}</textarea>
 <div id="d-sync" class="d-sync"></div>
 <div id="d-description" class="md-field" data-field="description"></div>
+<button class="attach-image" type="button" data-action="attach-image" title="Attach a PNG, JPEG or WebP, or paste or drop it here">+ Attach image</button>
+<input id="d-image" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden />
 <section id="d-subs-wrap" class="d-subs"><div id="d-subs"></div><label class="sub-add">${PLUS_ICON}<input id="d-sub-add" class="tag-add" placeholder="Add sub-issue" maxlength="300" autocomplete="off" aria-label="Add a sub-issue" /></label></section>
 <div class="props">
   <div class="prop"><span class="prop-name">Status</span><span class="prop-value chips" id="d-status" role="radiogroup" aria-label="Status"></span></div>

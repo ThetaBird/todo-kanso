@@ -10,6 +10,14 @@ Fix login #auth !high +web acme/web#42
 
 `#label` · `!high` `!med` `!low` · `+project` · `^WEB-12` (a sub-issue of WEB-12; it starts with its project and labels) · links (URLs or `owner/repo#123`)
 
+## Task images
+
+Open a to-do and choose **Attach image**, paste a screenshot, or drop files into its details. Paste into the notes editor or drop onto the notes field to attach there. Click a preview to enlarge it. Close the editor to see previews.
+
+Kanso accepts PNG, JPEG and WebP files up to 16 MiB each. It saves a WebP copy up to 2560 pixels on its longest side and 512 KiB in `~/.todo-kanso/images/`. The original stays untouched. The × button removes the Markdown reference. The copy stays on disk because other tasks or files can still reference it.
+
+Connected Markdown files and agent prompts include the local path. The image bytes stay on this computer. A remote agent or teammate needs a separate copy to view the image.
+
 ## CLI
 
 Agents and scripts call Todo Kanso's requests with `orca plugin dev request`, which works when Todo Kanso is loaded as a development plugin (key `local.todo-kanso`).

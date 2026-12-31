@@ -4549,3 +4549,21 @@ html.dark[data-appearance='auto'] .segmented::before {
   margin-right: 0;
   margin-left: 0;
 }
+
+.attach-image,
+.task-image button,
+.image-preview button {
+  color: var(--text-2);
+  border-radius: var(--radius);
+  padding: 4px 6px;
+}
+.attach-image { margin: 0 0 8px -6px; }
+.attach-image:hover,
+.task-image button:hover,
+.image-preview button:hover { background: var(--hover); }
+.task-image { display: flex; align-items: start; margin: 6px 0; }
+.task-image button:first-child { min-width: 0; cursor: zoom-in; }
+.task-image img { display: block; max-width: 100%; max-height: 240px; border-radius: var(--radius); }
+.image-preview { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; }
+.image-preview button { display: block; margin-left: auto; }
+.image-preview img { display: block; max-width: 85vw; max-height: 80vh; cursor: zoom-out; }

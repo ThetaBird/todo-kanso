@@ -60,6 +60,7 @@ import {
   type ProjectInfo
 } from './projects'
 import { access, constants, readdir, readFile, stat } from 'node:fs/promises'
+import { imageUploader, readImage } from './image-store'
 import { platform } from 'node:os'
 import { normalize } from 'node:path'
 import { ensureFile, fileStamp, isMainCheckout, listMarkdown, readText, removeFile, scanTree, writeAtomic } from './filesync'
@@ -261,6 +262,9 @@ export default function activate(orca: OrcaWorkerApi): void {
       if (/^(todos|projects)\./.test(name)) poller.wake()
       return handler(input, context)
     })) as OrcaWorkerApi['panels']['handle']
+  const upload = imageUploader()
+  handle('images.upload', (input, { panel }) => upload(panel.id, fields(input)))
+  handle('images.read', (input) => readImage(fields(input).name))
   const load = async (): Promise<Todo[]> => parseTodos(await readChunked(orca.storage, STORAGE_KEY))
   const windows = platform() === 'win32'
   const loadProjects = async (): Promise<Project[]> => parseProjects(await orca.storage.get(PROJECTS_KEY), windows)

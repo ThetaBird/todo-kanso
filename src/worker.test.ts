@@ -345,3 +345,11 @@ test('the Guide opens once, on a fresh install only; an upgrade just sets the fl
   }
   worker = undefined
 })
+
+test('image requests reject paths outside the attachment folder and out-of-order chunks', async () => {
+  worker = await mountWorker(workerModule, { host: mockHost() })
+  await assert.rejects(worker.request('images.read', { name: '../0123456789abcdef0123456789abcdef.webp' }), /Invalid image name/)
+  const token = await worker.request('images.upload', { token: null, offset: 0, chunk: 'UklG', last: false })
+  assert(typeof token === 'string')
+  await assert.rejects(worker.request('images.upload', { token, offset: 8, chunk: 'RgAA', last: true }), /upload expired/)
+})

@@ -1,5 +1,8 @@
 // Controller for the panel and the board tab: renders view.ts and sends changes to the worker.
+import { loadImages, previewImage, uploadImage } from './images'
+import { IMAGE_LINE } from '../images'
 import {
+  TEXT_MAX,
   childrenOf,
   cyclePriority,
   handoffText,
@@ -668,6 +671,11 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     if (detailsView.dataset.id !== todo.id) {
       detailsView.dataset.id = todo.id
       detailsView.innerHTML = detailsHtml(todo, mode)
+      const picker = element<HTMLInputElement>('#d-image', detailsView)
+      picker.onchange = () => {
+        if (picker.files) void attachImages([...picker.files], 'description')
+        picker.value = ''
+      }
       editing = null
     }
     const title = element<HTMLTextAreaElement>('#d-title', detailsView)
@@ -742,6 +750,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     const box = element(`#d-${field}`, detailsView)
     if (editing !== field) {
       paint(box, markdownViewHtml(field, todo[field], todo.parentId === null))
+      loadImages(box)
       return
     }
     if (box.querySelector('textarea')) return
@@ -1912,6 +1921,22 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       case 'set-priority':
         if (current) update(current.id, { priority: value === 'high' || value === 'med' || value === 'low' ? value : null })
         break
+      case 'attach-image':
+        element<HTMLInputElement>('#d-image', detailsView).click()
+        break
+      case 'preview-image':
+        previewImage(target)
+        break
+      case 'remove-image': {
+        const field = target.dataset.field
+        const index = Number(target.dataset.line)
+        if (!current || !isTextField(field)) break
+        const lines = current[field].split('\n')
+        if (!IMAGE_LINE.test(lines[index]?.trim() ?? '')) break
+        lines.splice(index, 1)
+        update(current.id, { [field]: lines.join('\n') })
+        break
+      }
       case 'edit-field': {
         const field = target.dataset.field
         // Selecting text is not a click to edit.
@@ -2217,6 +2242,49 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     if (event.key === 'Escape') openSearch(false)
   })
 
+  async function attachImages(files: File[], field: TextField): Promise<void> {
+    const todo = selected()
+    if (!todo || !files.length) return
+    const button = element<HTMLButtonElement>('.attach-image', detailsView)
+    if (button.disabled) {
+      showError('An image is still uploading. Try again when it finishes.')
+      return
+    }
+    button.disabled = true
+    button.textContent = 'Attaching…'
+    try {
+      for (const file of files) {
+        const image = await uploadImage(file)
+        const latest = findTodo(todo.id)
+        if (!latest) return
+        const area = selectedId === todo.id && editing === field ? detailsView.querySelector<HTMLTextAreaElement>('.md-editor') : null
+        const text = area?.value ?? latest[field]
+        const next = text + (text && !text.endsWith('\n') ? '\n' : '') + image
+        if (next.length > TEXT_MAX) throw new Error('Make room in the text before attaching an image.')
+        if (area) {
+          area.value = next
+          autosize(area)
+        }
+        update(todo.id, { [field]: next })
+      }
+    } catch (error) {
+      showError(error instanceof Error ? error.message : 'Could not attach the image.')
+    } finally {
+      button.disabled = false
+      button.textContent = '+ Attach image'
+    }
+  }
+
+  detailsView.addEventListener('dragover', (event) => {
+    if (selected() && event.dataTransfer?.types.includes('Files')) event.preventDefault()
+  })
+  detailsView.addEventListener('drop', (event) => {
+    if (!selected() || !event.dataTransfer?.files.length) return
+    event.preventDefault()
+    event.stopPropagation()
+    const field = event.target instanceof Element && event.target.closest('#d-notes') ? 'notes' : 'description'
+    void attachImages([...event.dataTransfer.files], field)
+  })
   detailsView.addEventListener('change', (event) => {
     if (event.target instanceof HTMLInputElement && event.target.id === 'd-project') saveProject(event.target)
     if (event.target instanceof HTMLInputElement && event.target.id === 's-folder') saveDefaultFolder(event.target)
@@ -2378,6 +2446,11 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   detailsView.addEventListener('paste', (event) => {
     const field = event.target
     const todo = selected()
+    if (todo && event.clipboardData?.files.length) {
+      event.preventDefault()
+      void attachImages([...event.clipboardData.files], editing ?? 'description')
+      return
+    }
     const text = event.clipboardData?.getData('text/plain') ?? ''
     if (!todo || !(field instanceof HTMLInputElement) || field.id !== 'd-link-add' || field.value.trim()) return
     const { urls, bad } = linksFrom(text)

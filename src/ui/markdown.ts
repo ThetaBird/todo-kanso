@@ -1,4 +1,5 @@
 // A small, safe markdown renderer: text is escaped first; links allow only http(s) and mailto.
+import { IMAGE_LINE } from '../images'
 import { CHECK_LINE, type TextField } from '../model'
 import { esc, unesc } from './html'
 import { describeLink } from './links'
@@ -127,6 +128,12 @@ export function renderMarkdown(markdown: string, field: TextField | 'note'): str
       const nested = list !== null && open[1].length > 0
       if (!nested) closeBlocks()
       fence = { lang: open[2], lines: [], indent: open[1].length, nested }
+      return
+    }
+    const image = field !== 'note' && IMAGE_LINE.exec(line.trim())
+    if (image) {
+      closeBlocks()
+      out.push(`<div class="task-image"><button type="button" data-action="preview-image" title="Enlarge image"><img data-image="${image[2]}" alt="${esc(image[1] || 'Image')}" /></button><button type="button" data-action="remove-image" data-field="${field}" data-line="${i}" aria-label="Remove image" title="Remove image">×</button></div>`)
       return
     }
     if (table) {
