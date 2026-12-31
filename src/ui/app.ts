@@ -1,5 +1,5 @@
 // Controller for the panel and the board tab: renders view.ts and sends changes to the worker.
-import { editorSelection, editorText, IMAGE_REF, imageEditor, imageStrip, linkImageNumbers, loadImages, previewImage, setCaret, uploadImage } from './images'
+import { editorSelection, editorText, IMAGE_REF, imageEditor, imageStrip, loadImages, previewImage, setCaret, showImageChips, uploadImage } from './images'
 import {
   TEXT_MAX,
   childrenOf,
@@ -766,11 +766,11 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
     }
     if (editing !== field) {
       let next = first
-      const visible = text.replace(IMAGE_REF, () => `[Image #${next++}]`)
+      const visible = text.replace(IMAGE_REF, () => `\uFFFC${next++}\uFFFC`)
       const html = markdownViewHtml(field, visible, todo.parentId === null)
       if (drawn.get(body) !== html) {
         paint(body, html)
-        linkImageNumbers(body, first, next - first)
+        if (next > first) showImageChips(body)
       }
       return
     }
@@ -1949,12 +1949,9 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       case 'attach-image':
         element<HTMLInputElement>('#d-image', detailsView).click()
         break
-      case 'preview-image': {
-        const strip = target.closest('.md-field')?.querySelector('.image-strip')
-        const thumb = target.dataset.index === undefined ? target : strip?.children[Number(target.dataset.index)]
-        if (thumb instanceof HTMLElement) previewImage(thumb)
+      case 'preview-image':
+        previewImage(target)
         break
-      }
       case 'remove-image': {
         const box = target.closest<HTMLElement>('.md-field')
         const field = box?.dataset.field

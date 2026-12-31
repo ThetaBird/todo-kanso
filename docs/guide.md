@@ -12,7 +12,7 @@ Fix login #auth !high +web acme/web#42
 
 ## Task images
 
-Open a to-do and choose **Attach image**, paste a screenshot, or drop files into its details. Paste into the notes editor or drop onto the notes field to attach there. Thumbnails stay above the text while you edit. Paste at the cursor to insert an **Image #1** chip. After saving, click its numbered reference or the thumbnail to enlarge it. Removing an image renumbers the remaining references.
+Open a to-do and choose **Attach image**, paste a screenshot, or drop files into its details. Paste into the notes editor or drop onto the notes field to attach there. Thumbnails stay above the text while you edit. Paste at the cursor to insert an **Image #1** chip. The chip stays in place after saving. Click the thumbnail to enlarge the image. Removing an image renumbers the remaining references.
 
 Kanso accepts PNG, JPEG and WebP files up to 16 MiB each. It saves a WebP copy up to 2560 pixels on its longest side and 512 KiB in `~/.todo-kanso/images/`. The original stays untouched. The × button removes the Markdown reference. The copy stays on disk because other tasks or files can still reference it.
 

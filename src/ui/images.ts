@@ -91,11 +91,11 @@ export function imageStrip(text: string, first: number): string {
   }).join('')
 }
 
-function chip(n: number, markdown: string): HTMLElement {
+function chip(n: number, markdown?: string): HTMLElement {
   const span = document.createElement('span')
   span.className = 'image-chip'
   span.contentEditable = 'false'
-  span.dataset.markdown = markdown
+  if (markdown) span.dataset.markdown = markdown
   span.textContent = `Image #${n}`
   return span
 }
@@ -155,30 +155,15 @@ export function setCaret(area: HTMLElement, at: number): void {
   }
 }
 
-export function linkImageNumbers(body: HTMLElement, first: number, count: number): void {
-  if (!count) return
+export function showImageChips(body: HTMLElement): void {
   const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT)
   const nodes: Text[] = []
   while (walker.nextNode()) {
     const node = walker.currentNode as Text
-    if (node.data.includes('[Image #') && !node.parentElement?.closest('button, a, code')) nodes.push(node)
+    if (node.data.includes('\uFFFC')) nodes.push(node)
   }
   for (const node of nodes) {
-    const parts = node.data.split(/(\[Image #\d+\])/g)
-    node.replaceWith(...parts.map((part, i) => {
-      if (i % 2 === 0) return part
-      const index = Number(part.slice(8, -1)) - first
-      if (index < 0 || index >= count) return part
-      const link = document.createElement('button')
-      link.type = 'button'
-      link.dataset.action = 'preview-image'
-      link.dataset.index = String(index)
-      link.className = 'image-ref'
-      link.append('[Image ')
-      const number = document.createElement('span')
-      number.textContent = part.slice(7, -1)
-      link.append(number, ']')
-      return link
-    }))
+    const parts = node.data.split(/\uFFFC(\d+)\uFFFC/g)
+    node.replaceWith(...parts.map((part, i) => i % 2 ? chip(Number(part)) : part))
   }
 }
