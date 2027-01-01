@@ -60,8 +60,11 @@ import {
   type ProjectInfo
 } from './projects'
 import { access, constants, readdir, readFile, stat } from 'node:fs/promises'
-import { platform } from 'node:os'
-import { normalize } from 'node:path'
+import { createImageStore } from './image-store'
+import { IMAGE_REF } from './images'
+import { randomBytes } from 'node:crypto'
+import { homedir, platform } from 'node:os'
+import { join, normalize } from 'node:path'
 import { ensureFile, fileStamp, isMainCheckout, listMarkdown, readText, removeFile, scanTree, writeAtomic } from './filesync'
 import { rankFolders } from './folders'
 import { isListFile, itemHash, listItemFile, listPath, parseList, patchList, splitListPath, type ListChange, type ListItem, type ListTodo } from './listfile'
@@ -271,6 +274,34 @@ export default function activate(orca: OrcaWorkerApi): void {
     queue = run.catch(() => undefined)
     return run
   }
+
+  let images: ReturnType<typeof createImageStore> | undefined
+  async function imageStore() {
+    if (images) return images
+    const saved = await orca.storage.get('images.profile')
+    if (saved !== null && (typeof saved !== 'string' || !/^[a-f0-9]{32}$/.test(saved))) throw invalid('Image storage profile is invalid.')
+    const profile = typeof saved === 'string' ? saved : randomBytes(16).toString('hex')
+    if (!saved) await orca.storage.set('images.profile', profile)
+    images = createImageStore(join(homedir(), '.todo-kanso', 'images'), profile)
+    return images
+  }
+  async function referencedImages(): Promise<Set<string>> {
+    const raw = await readChunked(orca.storage, STORAGE_KEY, true)
+    if (raw === null) return new Set()
+    const todos = parseTodos(raw)
+    if (!Array.isArray(raw) || todos.length !== raw.length || raw.some((value) => {
+      const row = fields(value)
+      return ['description', 'notes'].some((field) => row[field] !== undefined && typeof row[field] !== 'string')
+    })) throw new Error('Cannot check image references because task storage is invalid. Restore the task data before removing images.')
+    return new Set(todos.flatMap((todo) => [...(todo.description + '\n' + todo.notes).matchAll(IMAGE_REF)].map((match) => match[2])))
+  }
+  handle('images.upload', (input, { panel }) => serial(async () => (await imageStore()).upload(panel.id, fields(input))))
+  handle('images.read', async (input) => (images ?? await serial(imageStore)).read(fields(input).name))
+  handle('images.usage', () => serial(async () => (await imageStore()).usage(await referencedImages())))
+  handle('images.cleanup', () => serial(async () => (await imageStore()).cleanup(await referencedImages())))
+  handle('images.discard', (input, { panel }) => serial(async () => {
+    return (await imageStore()).discard(panel.id, fields(input).name, await referencedImages())
+  }))
 
   /** Stores the list with every to-do's ref and a record for each project it names, then queues its files; `projects` replaces the records. */
   const save = async (todos: Todo[], projects?: Project[]): Promise<Todo[]> => {

@@ -109,15 +109,17 @@ async function previousParts(storage: Storage, key: string, except: string): Pro
 
 /**
  * The list under `key`: a plain array as older versions stored it, or the parts its index names. A missing
- * part falls back to the newest complete generation before it, else throws.
+ * part falls back to the newest complete generation before it, else throws; strict reads refuse the fallback.
  */
-export async function readChunked(storage: Storage, key: string): Promise<JsonValue | null> {
+export async function readChunked(storage: Storage, key: string, strict = false): Promise<JsonValue | null> {
   const raw = await storage.get(key)
   if (!isIndex(raw)) return raw
   const parts = await readParts(storage, key, raw.gen, raw.parts)
   if (parts) return parts
-  const previous = await previousParts(storage, key, raw.gen)
-  if (previous) return previous
+  if (!strict) {
+    const previous = await previousParts(storage, key, raw.gen)
+    if (previous) return previous
+  }
   throw new Error(`Could not read ${key}: one of its stored parts is missing`)
 }
 

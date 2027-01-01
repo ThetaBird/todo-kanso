@@ -492,3 +492,10 @@ test('a list item path splits back into its file and key', () => {
   assert.deepEqual(splitListPath('/repo/a#b/todo-list.md#new-2'), { file: '/repo/a#b/todo-list.md', key: 'new-2' })
   assert.equal(splitListPath('/repo/agent/todos/GEN-4.md'), null)
 })
+
+test('a checklist task keeps its image links when saved and reopened', () => {
+  const image = '![screen](~/.todo-kanso/images/0123456789abcdef0123456789abcdef/11111111111111111111111111111111.webp)'
+  const text = patchList(EXAMPLE, [{ kind: 'set', key: 'GEN-2', todo: { ...item(EXAMPLE, 'GEN-2'), description: image, notes: 'See ' + image } }])
+  assert.equal(item(text, 'GEN-2').description, image)
+  assert.equal(item(text, 'GEN-2').notes, 'See ' + image)
+})

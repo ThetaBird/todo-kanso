@@ -2,6 +2,12 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Attach local images to task descriptions and notes by pasting, dropping or choosing files. Numbered chips preserve the Markdown references when copied or synced. Settings shows image storage and lets you remove unused copies.
+
 ## [0.5.3] - 2026-12-27
 
 ### Fixed

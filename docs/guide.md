@@ -10,6 +10,18 @@ Fix login #auth !high +web acme/web#42
 
 `#label` · `!high` `!med` `!low` · `+project` · `^WEB-12` (a sub-issue of WEB-12; it starts with its project and labels) · links (URLs or `owner/repo#123`)
 
+## Task images
+
+Open a to-do and choose **Attach image**, paste a screenshot at the cursor or drop files onto the details. Paste or drop into task notes to attach there. Each **Image #1** chip matches a numbered thumbnail. Click the thumbnail to enlarge it, or click **Retry** or **Missing** to try loading it again.
+
+Copying or cutting a chip puts its Markdown reference on the clipboard. Undo and redo work while you edit. The × button removes the reference and renumbers the remaining images. Other tasks can still use the same copy.
+
+Choose a still PNG, JPEG or WebP up to 16 MiB and 32 megapixels. Kanso keeps the original untouched and saves a compressed, lossy WebP copy up to 2560 pixels on its longest side and 512 KiB. Each profile can store 256 MiB under `~/.todo-kanso/images/<profile>/` on the Orca host.
+
+Connected Markdown and agent prompts include the image label and local path. To share the image with a teammate or remote agent, send the file separately.
+
+**Settings → Task images** shows usage. Confirm **Remove unused images** to permanently delete copies at least 24 hours old with no reference in this profile’s saved task descriptions or notes. Back up images used by disconnected folders, exported Markdown or other documents first. Older files directly under `~/.todo-kanso/images/` are outside this count and cleanup. Resetting plugin storage or uninstalling Kanso can leave files on disk and lose the link to the profile directory.
+
 ## CLI
 
 Agents and scripts call Todo Kanso's requests with `orca plugin dev request`, which works when Todo Kanso is loaded as a development plugin (key `local.todo-kanso`).

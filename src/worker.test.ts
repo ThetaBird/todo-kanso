@@ -3,6 +3,10 @@ import { afterEach, assert, mockHost, mountWorker, test, type TestWorker } from 
 import type { Todo } from './model'
 import type { Note } from './notes'
 import * as workerModule from './worker'
+import { createImageStore } from './image-store'
+import { mkdtemp, mkdir, readFile, rm, symlink, truncate, utimes, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 let worker: TestWorker | undefined
 afterEach(() => worker?.deactivate())
@@ -344,4 +348,90 @@ test('the Guide opens once, on a fresh install only; an upgrade just sets the fl
     await worker.deactivate()
   }
   worker = undefined
+})
+
+test('image requests reject paths outside the attachment folder and out-of-order chunks', async () => {
+  worker = await mountWorker(workerModule, { host: mockHost() })
+  await assert.rejects(worker.request('images.read', { name: '../0123456789abcdef0123456789abcdef.webp' }), /Invalid image name/)
+  const token = await worker.request('images.upload', { token: null, offset: 0, chunk: 'UklG', last: false })
+  assert(typeof token === 'string')
+  await assert.rejects(worker.request('images.upload', { token, offset: 8, chunk: 'RgAA', last: true }), /upload expired/)
+})
+
+test('image cleanup preserves referenced, recent and legacy files and isolates profiles', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'kanso-images-test-'))
+  const profile = 'a'.repeat(32)
+  const store = createImageStore(root, profile)
+  const data = 'UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA'
+  try {
+    const token = await store.upload('panel', { token: null, offset: 0, chunk: data.slice(0, 4), last: false })
+    const continuation = { token, offset: 4, chunk: data.slice(4), last: true }
+    await assert.rejects(store.upload('other-panel', continuation), /upload expired/)
+    const saved = await store.upload('panel', continuation)
+    const recent = await store.upload('panel', { token: null, offset: 0, chunk: data, last: true })
+    await utimes(join(root, saved), 0, 0)
+    const old = profile + '/' + 'b'.repeat(32) + '.webp'
+    await writeFile(join(root, old), data, { encoding: 'base64', flag: 'wx', mode: 0o600 })
+    await utimes(join(root, old), 0, 0)
+    const legacy = 'c'.repeat(32) + '.webp'
+    await writeFile(join(root, legacy), data, { encoding: 'base64', flag: 'wx', mode: 0o600 })
+    const referenced = new Set([saved])
+    assert.equal((await store.usage(referenced)).unusedCount, 1)
+    assert.equal((await store.cleanup(referenced)).unusedCount, 0)
+    assert.equal(await store.read(saved), data)
+    assert.equal(await store.read(recent), data)
+    assert.equal(await store.read(legacy), data)
+    await assert.rejects(store.read(old), (e: unknown) => e instanceof Error && 'code' in e && e.code === 'image_missing')
+    await assert.rejects(store.read('d'.repeat(32) + '/' + 'e'.repeat(32) + '.webp'), /another profile/)
+    assert.equal(await store.discard('other-panel', recent, new Set()), false)
+    assert.equal(await store.read(recent), data)
+    assert.equal(await store.discard('panel', recent, new Set([recent])), false)
+    assert.equal(await store.read(recent), data)
+    assert.equal(await store.discard('panel', recent, new Set()), true)
+    await assert.rejects(store.read(recent), /missing/)
+    const incomplete = await store.upload('panel', { token: null, offset: 0, chunk: 'UklG', last: false })
+    const realNow = Date.now
+    try {
+      const started = realNow()
+      Date.now = () => started + 5 * 60 * 1000 + 1
+      await assert.rejects(store.upload('panel', { token: incomplete, offset: 4, chunk: 'RgAA', last: true }), /upload expired/)
+    } finally { Date.now = realNow }
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test('image store enforces total quota and refuses symlink reads', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'kanso-images-test-'))
+  const profile = 'f'.repeat(32)
+  const store = createImageStore(root, profile)
+  const data = 'UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA'
+  try {
+    await mkdir(join(root, profile), { recursive: true })
+    const full = join(root, profile, 'a'.repeat(32) + '.webp')
+    await writeFile(full, '')
+    await truncate(full, 256 * 1024 * 1024)
+    await assert.rejects(store.upload('panel', { token: null, offset: 0, chunk: data, last: true }), /storage limit/)
+    await assert.rejects(store.read(profile + '/' + 'a'.repeat(32) + '.webp'), /too large/)
+    const outside = join(root, 'outside.webp')
+    await writeFile(outside, data, { encoding: 'base64', flag: 'wx', mode: 0o600 })
+    const link = profile + '/' + 'b'.repeat(32) + '.webp'
+    try { await symlink(outside, join(root, link)) } catch (e) {
+      if (!(e && typeof e === 'object' && 'code' in e && ['EPERM', 'EACCES'].includes(String(e.code)))) throw e
+      return
+    }
+    await assert.rejects(store.read(link), /regular file/)
+    assert.equal(await readFile(outside, 'base64'), data)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test('image cleanup refuses incomplete current generations and malformed task records', async () => {
+  for (const storage of [
+    { todos: { chunked: 1, gen: '2-new', parts: 2 }, 'todos.2-new.0': [], 'todos.1-old.0': [] },
+    { todos: [{ id: 'bad', ref: 'K-1', title: 'Task', description: 42 }] },
+    { todos: [{ id: 'bad', description: 'Missing title' }] }
+  ] as Record<string, JsonValue>[]) {
+    worker = await mountWorker(workerModule, { host: mockHost({ storage }) })
+    await assert.rejects(worker.request('images.cleanup'), /stored parts is missing|task storage is invalid/)
+    await worker.deactivate()
+    worker = undefined
+  }
 })

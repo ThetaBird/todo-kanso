@@ -617,7 +617,9 @@ export function detailsHtml(todo: Todo, mode: 'panel' | 'board'): string {
   return `<div class="d-nav">${nav}<span id="d-ref" class="d-ref"></span></div>
 <textarea id="d-title" class="d-title" aria-label="Title" maxlength="300" rows="1" spellcheck="false">${esc(todo.title)}</textarea>
 <div id="d-sync" class="d-sync"></div>
-<div id="d-description" class="md-field" data-field="description"></div>
+<div id="d-description" class="md-field" data-field="description"><div class="image-strip"></div><div class="field-body"></div></div>
+<button class="attach-image" type="button" data-action="attach-image" title="Attach a PNG, JPEG or WebP, or paste or drop it here">+ Attach image</button>
+<input id="d-image" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden />
 <section id="d-subs-wrap" class="d-subs"><div id="d-subs"></div><label class="sub-add">${PLUS_ICON}<input id="d-sub-add" class="tag-add" placeholder="Add sub-issue" maxlength="300" autocomplete="off" aria-label="Add a sub-issue" /></label></section>
 <div class="props">
   <div class="prop"><span class="prop-name">Status</span><span class="prop-value chips" id="d-status" role="radiogroup" aria-label="Status"></span></div>
@@ -631,7 +633,7 @@ export function detailsHtml(todo: Todo, mode: 'panel' | 'board'): string {
   <div class="prop" id="d-file-row" hidden><span class="prop-name">File</span><span class="prop-value file-edit" id="d-file"></span></div>
   <div id="d-dates"></div>
 </div>
-<section class="d-notes"><h2 class="d-section">Notes</h2><div id="d-notes" class="md-field" data-field="notes"></div></section>
+<section class="d-notes"><h2 class="d-section">Notes</h2><div id="d-notes" class="md-field" data-field="notes"><div class="image-strip"></div><div class="field-body"></div></div></section>
 <div class="d-foot"><button class="text-btn danger" type="button" data-action="delete" data-id="${esc(todo.id)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg>Delete to-do</button></div>`
 }
 
@@ -653,12 +655,12 @@ export function detailsPriorityHtml(todo: Todo): string {
 }
 
 /** `promote`: each checklist item gets a button that turns it into a sub-issue. */
-export function markdownViewHtml(field: TextField, markdown: string, promote = false): string {
+export function markdownViewHtml(field: TextField, markdown: string, promote = false, firstImage = 1): string {
   const prompt = field === 'description' ? 'Add a description…' : 'Add notes…'
   if (!markdown.trim()) {
     return `<button class="md-empty" type="button" data-action="edit-field" data-field="${field}">${prompt}</button>`
   }
-  const html = renderMarkdown(markdown, field)
+  const html = renderMarkdown(markdown, field, firstImage)
   const body = promote
     ? html.replace(
         /(<li class="md-task[^>]*>[\s\S]*?data-index="(\d+)"[\s\S]*?)<\/li>/g,
@@ -839,6 +841,10 @@ export function settingsHtml(s: SettingsView, nav: string): string {
     <span class="setting-text"><span class="setting-name" id="s-folder-name">Default folder</span><span class="setting-hint">Repos with this folder are offered to connect.</span></span>
     <input id="s-folder" class="setting-input" value="${esc(s.folder ?? '')}" placeholder="agent/todos" maxlength="200" autocomplete="off" spellcheck="false" aria-labelledby="s-folder-name" />
   </div>
+  <button class="setting setting-link" type="button" data-action="image-storage">
+    <span class="setting-text"><span class="setting-name">Task images</span><span class="setting-hint">Review storage and remove unused images.</span></span>
+    <span class="setting-value">${NEXT_ICON}</span>
+  </button>
   <button class="setting setting-link" type="button" data-action="open-projects">
     <span class="setting-text"><span class="setting-name">Projects</span><span class="setting-hint">Names, colours, repos and folders.</span></span>
     <span class="setting-value">${s.projects}${NEXT_ICON}</span>
