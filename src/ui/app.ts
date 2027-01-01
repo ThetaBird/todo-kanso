@@ -1,3 +1,4 @@
+import { parseBot, type Bot } from '../bot-model'
 // Controller for the panel and the board tab: renders view.ts and sends changes to the worker.
 import { IMAGE_REF, insertionRange, removeImage } from '../images'
 import { MarkdownEditor } from './image-editor'
@@ -71,6 +72,7 @@ import {
   agentItems,
   agentName,
   boardHtml,
+  botMenu,
   detailsAgentHtml,
   detailsDatesHtml,
   canNest,
@@ -335,6 +337,8 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   let followed: { key: string | null; row: { project: string | null } | null } | null = null
   /** The picked Start workspace; the focused one until then. */
   let startIn: string | null = null
+  let bots: Bot[] | null = null
+  let botBusy = false
   let startingId: string | null = null
   /** Drops answers meant for an earlier details opening. */
   let agentLoads = 0
@@ -441,6 +445,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
 
   function menuOf(name: string): { items: MenuItem[]; current: string; empty?: string } {
     if (name === 'scope') return { items: scopeItems(todos, scopeNow(), projects), current: ui.follow ? FOLLOW_WORKSPACE : ui.scope }
+    if (name === 'bot') return botMenu(selected()?.bot, bots)
     if (name === 'link-session') {
       const todo = selected()
       return { items: todo ? recentItems(todo, recent ?? [], Date.now()) : [], current: '' }
@@ -717,6 +722,8 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       detailsAgentHtml(
         todo,
         {
+          bots,
+          botBusy,
           workspaces: workspaceList?.workspaces ?? null,
           workspaceId: startWorkspace(),
           agent: ui.agent,
@@ -1801,6 +1808,12 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       loadOffers()
     } else if (name === 'priority') {
       priority = parsePriority(value)
+    } else if (name === 'bot') {
+      if (selectedId && !botBusy && value !== menuOf(name).current) {
+        botBusy = true
+        const request = orca.plugin.request('todos.assignBot', { id: selectedId, bot: value || null })
+        run(request.finally(() => { botBusy = false; render() }))
+      }
     } else if (name === 'agent') {
       saveUi({ agent: parseUi({ agent: value }).agent })
     } else if (name === 'workspace' && value !== startWorkspace()) {
@@ -2059,6 +2072,20 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
         run(orca.plugin.request('todos.unlinkSession', { id: todo.id, key }))
         break
       }
+      case 'bots-refresh':
+        if (botBusy) break
+        botBusy = true
+        render()
+        run(orca.plugin.request('bots.list').then((result) => {
+          bots = Array.isArray(result) ? result.flatMap((v) => { const b = parseBot(v); return b ? [b] : [] }) : []
+        }).finally(() => { botBusy = false; render() }))
+        break
+      case 'bot-send':
+        if (!todo || botBusy) break
+        botBusy = true
+        render()
+        run(orca.plugin.request('todos.sendBot', { id: todo.id, bot: target.dataset.bot ?? '' }).finally(() => { botBusy = false; render() }))
+        break
       case 'session-start': {
         const workspaceId = startWorkspace()
         if (!todo || !workspaceId || startingId) break

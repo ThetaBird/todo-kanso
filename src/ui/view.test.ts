@@ -498,7 +498,7 @@ test('details: the Agent section lists sessions with Open and unlink, then Start
   const t = todo({ id: 'a', sessions: [session({ at: 0 }), session({ terminalId: null, sessionId: 's2', state: 'waiting', agent: 'codex', branch: null })] })
   assert.match(detailsHtml(t, 'panel'), /<span class="prop-name">Agent<\/span><div class="prop-value agent-edit" id="d-agent"><\/div>/)
   const html = detailsAgentHtml(t, panel({}), 5 * 60_000)
-  assert.deepEqual(actions(html), ['session-open', 'session-unlink', 'session-open', 'session-unlink', 'menu', 'menu', 'session-start', 'menu', 'menu', 'copy-handoff'])
+  assert.deepEqual(actions(html), ['menu', 'bots-refresh', 'bot-send', 'session-open', 'session-unlink', 'session-open', 'session-unlink', 'menu', 'menu', 'session-start', 'menu', 'menu', 'copy-handoff'])
   assert.match(html, /agent-dot is-working.*Claude<\/span><span class="session-state">Working<\/span><\/span><span class="session-sub">web · feat\/login · 5m ago</)
   assert.match(html, /agent-dot is-waiting.*Codex<\/span><span class="session-state">Waiting for you<\/span><\/span><span class="session-sub">web · 5m ago</)
   assert.match(html, /<span class="session-text" title="Claude · Working · web · feat\/login · 5m ago">/)

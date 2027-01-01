@@ -1,3 +1,4 @@
+import { botKey, type Bot } from '../bot-model'
 // Pure HTML builders for the panel and the board; app.ts wires the events.
 import {
   counts,
@@ -1381,6 +1382,8 @@ export type SendNote = { text: string; error: boolean; leaving: boolean }
 
 /** What the Agent section shows besides the to-do; null lists are still loading. */
 export type AgentPanel = {
+  bots?: readonly Bot[] | null
+  botBusy?: boolean
   workspaces: readonly WorkspaceOption[] | null
   workspaceId: string | null
   agent: Agent
@@ -1395,6 +1398,12 @@ export type AgentPanel = {
 
 export const workspaceItems = (workspaces: readonly WorkspaceOption[]): MenuItem[] =>
   workspaces.map((w) => ({ value: w.id, label: w.name, ...(w.branch && w.branch !== w.name ? { hint: w.branch } : {}) }))
+
+export function botMenu(assigned?: Bot | null, bots?: readonly Bot[] | null) {
+  const items: MenuItem[] = [{ value: '', label: 'Unassigned' }]
+  for (const bot of bots ?? []) items.push({ value: botKey(bot), label: bot.name, hint: bot.server })
+  return { items, current: assigned ? botKey(assigned) : '' }
+}
 
 export const agentItems = (): MenuItem[] => AGENTS.map((a) => ({ value: a, label: agentName(a) }))
 
@@ -1471,5 +1480,22 @@ export function detailsAgentHtml(todo: Todo, p: AgentPanel, now: number): string
     ? `<p class="send-note${p.note.error ? ' is-error' : ''}${p.note.leaving ? ' is-leaving' : ''}" role="status">${esc(p.note.text)}</p>`
     : ''
   const unavailable = p.workspaces?.length === 0 ? '<p class="agent-empty">Start and Send need a workspace Orca can list. You can still copy the to-do.</p>' : ''
-  return `${sessions}${start}<div class="agent-actions">${startButton}${link}</div>${unavailable}<div class="agent-handoff">${send}${copy}</div>${note}`
+  const assigned = todo.bot
+  const picker = botMenu(assigned, p.bots)
+  const label = assigned ? [assigned.name, assigned.server].filter(Boolean).join(' · ') : 'Unassigned'
+  const botPick = menuHtml('bot', esc(label), picker.items, picker.current, open('bot'), active('bot'), 'workspace-pick', 'Assign an Orca bot')
+  const delivery = assigned?.delivery === 'sent' ? 'Handed off. Update task status manually.'
+    : assigned?.delivery ? 'Delivery may have occurred. Check the bot before clearing the assignment.' : ''
+  const disabled = p.botBusy ? ' disabled' : ''
+  const bots = `<p class="agent-empty">Orca bot</p>
+<div class="agent-start">
+  ${botPick}
+  <button type="button" class="text-btn" data-action="bots-refresh"${disabled}>Refresh bots</button>
+</div>
+${p.bots?.length === 0 ? '<p class="agent-empty" role="status">No available bots found.</p>' : ''}
+<div class="agent-actions">
+  <button type="button" class="start-btn" data-action="bot-send" data-id="${id}" data-bot="${assigned ? esc(botKey(assigned)) : ''}"${!assigned || assigned.delivery ? ' disabled' : disabled}>Send to bot</button>
+</div>
+${delivery ? `<p class="agent-empty" role="status">${esc(delivery)}</p>` : ''}`
+  return `${bots}${sessions}${start}<div class="agent-actions">${startButton}${link}</div>${unavailable}<div class="agent-handoff">${send}${copy}</div>${note}`
 }
