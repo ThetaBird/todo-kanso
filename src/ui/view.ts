@@ -1393,6 +1393,12 @@ export type AgentPanel = {
 export const workspaceItems = (workspaces: readonly WorkspaceOption[]): MenuItem[] =>
   workspaces.map((w) => ({ value: w.id, label: w.name, ...(w.branch && w.branch !== w.name ? { hint: w.branch } : {}) }))
 
+export function botMenu(assigned?: Bot | null, bots?: readonly Bot[] | null) {
+  const items: MenuItem[] = [{ value: '', label: 'Unassigned' }]
+  for (const bot of bots ?? []) items.push({ value: botKey(bot), label: bot.name, hint: bot.server })
+  return { items, current: assigned ? botKey(assigned) : '' }
+}
+
 export const agentItems = (): MenuItem[] => AGENTS.map((a) => ({ value: a, label: agentName(a) }))
 
 /** Past sessions not linked yet. */
@@ -1469,15 +1475,15 @@ export function detailsAgentHtml(todo: Todo, p: AgentPanel, now: number): string
     : ''
   const unavailable = p.workspaces?.length === 0 ? '<p class="agent-empty">Start and Send need a workspace Orca can list. You can still copy the to-do.</p>' : ''
   const assigned = todo.bot
-  const options = [...(p.bots ?? [])]
-  if (assigned && !options.some((b) => botKey(b) === botKey(assigned))) options.unshift(assigned)
-  const botOptions = options.map((b) => `<option value="${esc(botKey(b))}"${assigned && botKey(b) === botKey(assigned) ? ' selected' : ''}>${esc(b.name + (b.server ? ' · ' + b.server : ''))}</option>`).join('')
+  const picker = botMenu(assigned, p.bots)
+  const label = assigned ? [assigned.name, assigned.server].filter(Boolean).join(' · ') : 'Unassigned'
+  const botPick = menuHtml('bot', esc(label), picker.items, picker.current, open('bot'), active('bot'), 'workspace-pick', 'Assign an Orca bot')
   const delivery = assigned?.delivery === 'sent' ? 'Handed off. Update task status manually.'
     : assigned?.delivery ? 'Delivery may have occurred. Check the bot before clearing the assignment.' : ''
   const disabled = p.botBusy ? ' disabled' : ''
-  const bots = `<label class="agent-empty" for="d-bot">Orca bot</label>
+  const bots = `<p class="agent-empty">Orca bot</p>
 <div class="agent-start">
-  <select id="d-bot" class="setting-input" aria-label="Assign an Orca bot"${disabled}><option value="">Unassigned</option>${botOptions}</select>
+  ${botPick}
   <button type="button" class="text-btn" data-action="bots-refresh"${disabled}>Refresh bots</button>
 </div>
 ${p.bots?.length === 0 ? '<p class="agent-empty" role="status">No available bots found.</p>' : ''}

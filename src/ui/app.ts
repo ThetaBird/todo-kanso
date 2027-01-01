@@ -68,6 +68,7 @@ import {
   agentItems,
   agentName,
   boardHtml,
+  botMenu,
   detailsAgentHtml,
   detailsDatesHtml,
   canNest,
@@ -441,6 +442,7 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
 
   function menuOf(name: string): { items: MenuItem[]; current: string; empty?: string } {
     if (name === 'scope') return { items: scopeItems(todos, scopeNow(), projects), current: ui.follow ? FOLLOW_WORKSPACE : ui.scope }
+    if (name === 'bot') return botMenu(selected()?.bot, bots)
     if (name === 'link-session') {
       const todo = selected()
       return { items: todo ? recentItems(todo, recent ?? [], Date.now()) : [], current: '' }
@@ -1807,6 +1809,12 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
       loadOffers()
     } else if (name === 'priority') {
       priority = parsePriority(value)
+    } else if (name === 'bot') {
+      if (selectedId && !botBusy && value !== menuOf(name).current) {
+        botBusy = true
+        const request = orca.plugin.request('todos.assignBot', { id: selectedId, bot: value || null })
+        run(request.finally(() => { botBusy = false; render() }))
+      }
     } else if (name === 'agent') {
       saveUi({ agent: parseUi({ agent: value }).agent })
     } else if (name === 'workspace' && value !== startWorkspace()) {
@@ -2237,12 +2245,6 @@ export function startApp(mode: Mode, notes?: NotesNav): void {
   })
 
   detailsView.addEventListener('change', (event) => {
-    if (event.target instanceof HTMLSelectElement && event.target.id === 'd-bot' && selectedId && !botBusy) {
-      botBusy = true
-      const request = orca.plugin.request('todos.assignBot', { id: selectedId, bot: event.target.value || null })
-      render()
-      run(request.finally(() => { botBusy = false; render() }))
-    }
     if (event.target instanceof HTMLInputElement && event.target.id === 'd-project') saveProject(event.target)
     if (event.target instanceof HTMLInputElement && event.target.id === 's-folder') saveDefaultFolder(event.target)
     if (event.target instanceof HTMLInputElement && event.target.classList.contains('proj-prefix-input')) savePrefix(event.target)
